@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: punisa_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: punisa
+      POSTGRES_PASSWORD: punisa_secret_2026
+      POSTGRES_DB: punisa_resident
+    ports:
+      - "5432:5432"
+    volumes:
+      - punisa_pgdata:/var/lib/postgresql/data
+
+volumes:
+  punisa_pgdata:

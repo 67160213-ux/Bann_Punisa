@@ -1,0 +1,725 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleCode {
+  SUPER_ADMIN
+  ADMIN
+  STAFF
+  ACCOUNTANT
+  CUSTOMER
+}
+
+enum PropertyType {
+  FEMALE_DORM
+  MALE_DORM
+  MIXED_DORM
+  APARTMENT
+  CONDO
+  TOWNHOUSE
+}
+
+enum RoomCategory {
+  SINGLE
+  DOUBLE
+  STANDARD
+  SPECIAL
+  DAILY
+  MONTHLY
+  TOWNHOUSE
+}
+
+enum RoomStatus {
+  AVAILABLE
+  RESERVED
+  OCCUPIED
+  MAINTENANCE
+  UNAVAILABLE
+}
+
+enum BookingType {
+  DAILY
+  MONTHLY
+}
+
+enum BookingStatus {
+  PENDING
+  AWAITING_PAYMENT
+  PAYMENT_VERIFICATION
+  CONFIRMED
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+  REJECTED
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  PROMPTPAY_QR
+  PAYMENT_GATEWAY_SANDBOX
+  CASH
+}
+
+enum PaymentStatus {
+  PENDING
+  SUBMITTED
+  VERIFIED
+  REJECTED
+  REFUNDED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+  PARTIAL
+  OVERDUE
+  CANCELLED
+}
+
+enum MeterType {
+  WATER
+  ELECTRICITY
+}
+
+enum MaintenanceStatus {
+  SUBMITTED
+  RECEIVED
+  IN_PROGRESS
+  WAITING_FOR_PARTS
+  COMPLETED
+  REJECTED
+}
+
+enum MaintenancePriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model Role {
+  id          String       @id @default(cuid())
+  code        RoleCode     @unique
+  name        String
+  description String?
+  users       User[]
+  permissions Permission[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  roleId      String
+  role        Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  resource    String
+  action      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([roleId, resource, action])
+  @@map("permissions")
+}
+
+model User {
+  id                  String               @id @default(cuid())
+  email               String               @unique
+  passwordHash        String
+  fullName            String
+  phone               String?
+  avatarUrl           String?
+  roleId              String
+  role                Role                 @relation(fields: [roleId], references: [id])
+  isActive            Boolean              @default(true)
+  resetToken          String?
+  resetTokenExpiresAt DateTime?
+  customer            Customer?
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  assignedMaintenance MaintenanceRequest[] @relation("AssignedTechnician")
+  verifiedPayments    Payment[]            @relation("PaymentVerifier")
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  deletedAt           DateTime?
+
+  @@index([email])
+  @@index([roleId])
+  @@map("users")
+}
+
+model Customer {
+  id               String     @id @default(cuid())
+  userId           String     @unique
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  idCardNumber     String?
+  address          String?
+  emergencyContact String?
+  emergencyPhone   String?
+  lineId           String?
+  tenants          Tenant[]
+  bookings         Booking[]
+  reviews          Review[]
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  deletedAt        DateTime?
+
+  @@map("customers")
+}
+
+model Property {
+  id               String               @id @default(cuid())
+  slug             String               @unique
+  nameTh           String
+  nameEn           String
+  propertyType     PropertyType
+  tagline          String?
+  description      String               @db.Text
+  address          String
+  subdistrict      String?
+  district         String?
+  province         String               @default("ชลบุรี")
+  postalCode       String?              @default("20130")
+  phone            String?
+  lineId           String?
+  facebookUrl      String?
+  tiktokHandle     String?
+  latitude         Float?
+  longitude        Float?
+  mapEmbedUrl      String?              @db.Text
+  coverImage       String?
+  supportsDaily    Boolean              @default(false)
+  supportsMonthly  Boolean              @default(true)
+  minPriceDaily    Int?
+  minPriceMonthly  Int?
+  isFeatured       Boolean              @default(false)
+  isPublished      Boolean              @default(true)
+  sortOrder        Int                  @default(0)
+  buildings        Building[]
+  roomTypes        RoomType[]
+  rooms            Room[]
+  bookings         Booking[]
+  expenses         Expense[]
+  reviews          Review[]
+  galleries        Gallery[]
+  maintenanceReqs  MaintenanceRequest[]
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  deletedAt        DateTime?
+
+  @@index([slug])
+  @@index([isPublished, sortOrder])
+  @@map("properties")
+}
+
+model Building {
+  id          String    @id @default(cuid())
+  propertyId  String
+  property    Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  name        String
+  code        String
+  genderRule  String?   // e.g., "FEMALE_ONLY", "MALE_ONLY", "MIXED"
+  totalFloors Int       @default(1)
+  description String?
+  floors      Floor[]
+  rooms       Room[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  @@unique([propertyId, code])
+  @@map("buildings")
+}
+
+model Floor {
+  id          String   @id @default(cuid())
+  buildingId  String
+  building    Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  floorNumber Int
+  name        String
+  rooms       Room[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([buildingId, floorNumber])
+  @@map("floors")
+}
+
+model RoomType {
+  id                 String       @id @default(cuid())
+  propertyId         String
+  property           Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  name               String
+  category           RoomCategory
+  description        String?      @db.Text
+  sizeSqm            Float?
+  maxGuests          Int          @default(2)
+  dailyPrice         Int?
+  monthlyPrice       Int?
+  depositAmount      Int          @default(0)
+  advanceRentMonths  Int          @default(1)
+  minStayDays        Int          @default(1)
+  minContractMonths  Int          @default(6)
+  cancellationPolicy String?      @db.Text
+  waterRatePerUnit   Int          @default(20)
+  electricRatePerUnit Int         @default(8)
+  rooms              Room[]
+  bookings           Booking[]
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  deletedAt          DateTime?
+
+  @@index([propertyId])
+  @@map("room_types")
+}
+
+model Room {
+  id                  String               @id @default(cuid())
+  propertyId          String
+  property            Property             @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  buildingId          String
+  building            Building             @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  floorId             String
+  floor               Floor                @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  roomTypeId          String
+  roomType            RoomType             @relation(fields: [roomTypeId], references: [id])
+  roomNumber          String
+  status              RoomStatus           @default(AVAILABLE)
+  notes               String?
+  images              RoomImage[]
+  facilities          RoomFacility[]
+  bookings            Booking[]
+  tenants             Tenant[]
+  utilityMeters       UtilityMeter[]
+  maintenanceRequests MaintenanceRequest[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  deletedAt           DateTime?
+
+  @@unique([buildingId, roomNumber])
+  @@index([propertyId, status])
+  @@index([roomTypeId])
+  @@map("rooms")
+}
+
+model RoomImage {
+  id        String   @id @default(cuid())
+  roomId    String
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  url       String
+  caption   String?
+  isPrimary Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([roomId])
+  @@map("room_images")
+}
+
+model Facility {
+  id        String         @id @default(cuid())
+  nameTh    String
+  nameEn    String
+  icon      String?
+  category  String         @default("ROOM") // ROOM | BUILDING | SECURITY
+  rooms     RoomFacility[]
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@unique([nameEn])
+  @@map("facilities")
+}
+
+model RoomFacility {
+  id         String   @id @default(cuid())
+  roomId     String
+  room       Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  facilityId String
+  facility   Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([roomId, facilityId])
+  @@map("room_facilities")
+}
+
+model Tenant {
+  id              String    @id @default(cuid())
+  customerId      String
+  customer        Customer  @relation(fields: [customerId], references: [id])
+  roomId          String
+  room            Room      @relation(fields: [roomId], references: [id])
+  contractNumber  String    @unique
+  startDate       DateTime
+  endDate         DateTime
+  monthlyRent     Int
+  depositPaid     Int       @default(0)
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  @@index([customerId])
+  @@index([roomId])
+  @@map("tenants")
+}
+
+model Booking {
+  id             String         @id @default(cuid())
+  bookingNumber  String         @unique
+  propertyId     String
+  property       Property       @relation(fields: [propertyId], references: [id])
+  roomTypeId     String
+  roomType       RoomType       @relation(fields: [roomTypeId], references: [id])
+  roomId         String
+  room           Room           @relation(fields: [roomId], references: [id])
+  customerId     String?
+  customer       Customer?      @relation(fields: [customerId], references: [id])
+  bookingType    BookingType
+  status         BookingStatus  @default(PENDING)
+  checkInDate    DateTime
+  checkOutDate   DateTime
+  guestsCount    Int            @default(1)
+  guestName      String
+  guestEmail     String
+  guestPhone     String
+  guestLineId    String?
+  specialRequest String?        @db.Text
+  baseAmount     Int
+  depositAmount  Int            @default(0)
+  totalAmount    Int
+  cancelReason   String?
+  guests         BookingGuest[]
+  payments       Payment[]
+  invoices       Invoice[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  deletedAt      DateTime?
+
+  @@index([roomId, checkInDate, checkOutDate])
+  @@index([status])
+  @@index([customerId])
+  @@map("bookings")
+}
+
+model BookingGuest {
+  id           String   @id @default(cuid())
+  bookingId    String
+  booking      Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  fullName     String
+  phone        String?
+  idCardNumber String?
+  isPrimary    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([bookingId])
+  @@map("booking_guests")
+}
+
+model Invoice {
+  id            String        @id @default(cuid())
+  invoiceNumber String        @unique
+  bookingId     String?
+  booking       Booking?      @relation(fields: [bookingId], references: [id])
+  billingMonth  String?       // e.g. "2026-11"
+  dueDate       DateTime
+  subtotal      Int
+  taxAmount     Int           @default(0)
+  totalAmount   Int
+  paidAmount    Int           @default(0)
+  status        InvoiceStatus @default(ISSUED)
+  notes         String?
+  items         InvoiceItem[]
+  payments      Payment[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  deletedAt     DateTime?
+
+  @@index([bookingId])
+  @@index([status])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description String
+  quantity    Float    @default(1)
+  unitPrice   Int
+  totalPrice  Int
+  itemType    String   @default("RENT") // RENT | DEPOSIT | WATER | ELECTRICITY | OTHER
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([invoiceId])
+  @@map("invoice_items")
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  paymentNumber   String        @unique
+  bookingId       String?
+  booking         Booking?      @relation(fields: [bookingId], references: [id])
+  invoiceId       String?
+  invoice         Invoice?      @relation(fields: [invoiceId], references: [id])
+  amount          Int
+  method          PaymentMethod
+  status          PaymentStatus @default(PENDING)
+  slipUrl         String?
+  transactionRef  String?       @unique
+  gatewayResponse String?       @db.Text
+  paidAt          DateTime?
+  verifiedById    String?
+  verifiedBy      User?         @relation("PaymentVerifier", fields: [verifiedById], references: [id])
+  verifiedAt      DateTime?
+  rejectionReason String?
+  receipt         Receipt?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  deletedAt       DateTime?
+
+  @@index([bookingId])
+  @@index([status])
+  @@map("payments")
+}
+
+model Receipt {
+  id            String   @id @default(cuid())
+  receiptNumber String   @unique
+  paymentId     String   @unique
+  payment       Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  issuedAt      DateTime @default(now())
+  amount        Int
+  issuedTo      String
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("receipts")
+}
+
+model Expense {
+  id          String    @id @default(cuid())
+  propertyId  String
+  property    Property  @relation(fields: [propertyId], references: [id])
+  category    String    // MAINTENANCE | UTILITY | STAFF | MARKETING | OTHER
+  title       String
+  amount      Int
+  expenseDate DateTime
+  vendor      String?
+  receiptUrl  String?
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  @@index([propertyId, expenseDate])
+  @@map("expenses")
+}
+
+model UtilityMeter {
+  id          String           @id @default(cuid())
+  roomId      String
+  room        Room             @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  meterType   MeterType
+  meterNumber String
+  isActive    Boolean          @default(true)
+  readings    UtilityReading[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([roomId, meterType])
+  @@map("utility_meters")
+}
+
+model UtilityReading {
+  id              String       @id @default(cuid())
+  meterId         String
+  meter           UtilityMeter @relation(fields: [meterId], references: [id], onDelete: Cascade)
+  billingMonth    String       // e.g. "2026-11"
+  previousReading Float
+  currentReading  Float
+  unitsUsed       Float
+  ratePerUnit     Int
+  totalCharge     Int
+  recordedAt      DateTime     @default(now())
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@unique([meterId, billingMonth])
+  @@map("utility_readings")
+}
+
+model MaintenanceRequest {
+  id             String              @id @default(cuid())
+  ticketNumber   String              @unique
+  propertyId     String
+  property       Property            @relation(fields: [propertyId], references: [id])
+  roomId         String
+  room           Room                @relation(fields: [roomId], references: [id])
+  requesterName  String
+  requesterPhone String
+  category       String              // PLUMBING | ELECTRICAL | AC | FURNITURE | INTERNET | OTHER
+  title          String
+  description    String              @db.Text
+  priority       MaintenancePriority @default(MEDIUM)
+  status         MaintenanceStatus   @default(SUBMITTED)
+  assignedToId   String?
+  assignedTo     User?               @relation("AssignedTechnician", fields: [assignedToId], references: [id])
+  resolutionNote String?             @db.Text
+  completedAt    DateTime?
+  images         MaintenanceImage[]
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  deletedAt      DateTime?
+
+  @@index([propertyId, status])
+  @@index([roomId])
+  @@map("maintenance_requests")
+}
+
+model MaintenanceImage {
+  id                   String             @id @default(cuid())
+  maintenanceRequestId String
+  maintenanceRequest   MaintenanceRequest @relation(fields: [maintenanceRequestId], references: [id], onDelete: Cascade)
+  url                  String
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@index([maintenanceRequestId])
+  @@map("maintenance_images")
+}
+
+model Review {
+  id           String    @id @default(cuid())
+  propertyId   String
+  property     Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  customerId   String?
+  customer     Customer? @relation(fields: [customerId], references: [id])
+  reviewerName String
+  rating       Int
+  comment      String    @db.Text
+  imageUrl     String?
+  isApproved   Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  @@index([propertyId, isApproved])
+  @@map("reviews")
+}
+
+model Gallery {
+  id         String   @id @default(cuid())
+  propertyId String?
+  property   Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  title      String
+  category   String   @default("PROPERTY") // PROPERTY | ROOM | FACILITY | SURROUNDINGS
+  imageUrl   String
+  sortOrder  Int      @default(0)
+  isPublished Boolean @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([propertyId])
+  @@map("gallery")
+}
+
+model Faq {
+  id          String   @id @default(cuid())
+  question    String
+  answer      String   @db.Text
+  category    String   @default("GENERAL")
+  sortOrder   Int      @default(0)
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("faqs")
+}
+
+model WebsitePage {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  content     String   @db.Text
+  metaTitle   String?
+  metaDesc    String?
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("website_pages")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String   @db.Text
+  type      String   @default("INFO") // BOOKING | PAYMENT | MAINTENANCE | SYSTEM
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model ContactInquiry {
+  id         String   @id @default(cuid())
+  name       String
+  email      String?
+  phone      String
+  propertyInterest String?
+  subject    String
+  message    String   @db.Text
+  status     String   @default("NEW") // NEW | IN_PROGRESS | RESOLVED
+  adminNotes String?  @db.Text
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([status])
+  @@map("contact_inquiries")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entity     String
+  entityId   String?
+  details    String?  @db.Text
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([entity, entityId])
+  @@index([userId])
+  @@map("audit_logs")
+}
+
+model Setting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String   @db.Text
+  group       String   @default("GENERAL")
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("settings")
+}
